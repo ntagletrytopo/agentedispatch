@@ -1,0 +1,120 @@
+# Catálogo de funciones de cálculo disponibles para el asistente.
+#
+# Cada entrada acá DEBE tener una función Python correspondiente en
+# backend/app/calculations.py con el mismo nombre y los mismos parámetros.
+# El LLM (router de intención) ve este catálogo vía function-calling nativo
+# para decidir qué función llamar y con qué argumentos — no inventa
+# funciones fuera de esta lista.
+#
+# Contrato de salida común a TODAS las funciones (ver AGENT_BRIEF.md §3):
+#   valor, unidad, periodo {inicio, fin}, n_eventos, equipos_incluidos,
+#   fuente_tabla, desagregacion (opcional)
+
+functions:
+
+  - name: utilizacion
+    descripcion: >
+      Calcula el % de utilización (tiempo en estado Efectivo / tiempo total)
+      de uno o más equipos en una ventana de tiempo. Usar cuando preguntan
+      "qué utilización tiene X", "cómo ha estado el carguío/transporte".
+    tabla_fuente: df_states
+    parametros:
+      - nombre: eqmttype_filtro
+        tipo: list[string]
+        requerido: false
+        descripcion: >
+          Lista de valores de la columna eqmttype a incluir (ver
+          ontologia.yaml para el mapeo de términos coloquiales, ej.
+          "carguío" -> palas/excavadoras, "transporte" -> camiones K930E).
+          Si se omite, calcula sobre todos los equipos.
+      - nombre: ventana_horas
+        tipo: int
+        requerido: false
+        default: 2
+        descripcion: Tamaño de la ventana retroactiva desde el momento actual.
+      - nombre: crew
+        tipo: string
+        requerido: false
+        descripcion: "Filtrar por turno/cuadrilla. Valores reales: G1, G2."
+    columnas_usadas: [equipment, eqmttype, crew, category, status, duration, moment, currenttime]
+
+  - name: causas_demora
+    descripcion: >
+      Agrupa y rankea las causas de demora/pérdida en una ventana de tiempo.
+      Usar cuando preguntan "qué afectó X", "por qué bajó la utilización",
+      "cuáles fueron las principales demoras".
+    tabla_fuente: df_states
+    parametros:
+      - nombre: eqmttype_filtro
+        tipo: list[string]
+        requerido: false
+      - nombre: ventana_horas
+        tipo: int
+        requerido: false
+        default: 12
+        descripcion: "Default mayor que utilizacion(): un turno completo son ~12h."
+      - nombre: categoria_filtro
+        tipo: list[string]
+        requerido: false
+        descripcion: >
+          Filtrar por categorías específicas. Valores reales:
+          Demora Nprog, Demora Prog, Mant Nprog, Mant Prog,
+          Perdida Operacional, Reserva, No Programado Para Producir,
+          No Controlable. Si se omite, considera todas las no-Efectivo.
+      - nombre: top_n
+        tipo: int
+        requerido: false
+        default: 5
+    columnas_usadas: [equipment, eqmttype, category, reason, duration, moment, currenttime]
+
+  - name: tonelaje_movido
+    descripcion: >
+      Suma toneladas movidas (cargadas o descargadas) en una ventana de
+      tiempo, opcionalmente por tipo de material. Usar cuando preguntan
+      "cuántas toneladas se movieron", "producción del turno".
+    tabla_fuente: df_dumps
+    parametros:
+      - nombre: ventana_horas
+        tipo: int
+        requerido: false
+        default: 12
+      - nombre: materialtype_filtro
+        tipo: list[string]
+        requerido: false
+        descripcion: >
+          Valores reales en df_dumps.materialtype: Mineral Media,
+          Media Ley Prim, Esteril, Baja Ley Prim, Relleno, Baja Ley.
+      - nombre: dumplocation_filtro
+        tipo: list[string]
+        requerido: false
+        descripcion: >
+          Filtrar por destino, ej. valores que empiezan con CH- (chancado),
+          BOT- (botadero), STOC- (stock).
+    columnas_usadas: [truck, dumplocation, materialtype, tons, dumpingtimestamp]
+
+  - name: ciclo_carguio_transporte
+    descripcion: >
+      Calcula tiempos promedio de ciclo (cola, spotting, carga/descarga)
+      cruzando df_loads y df_dumps por camión y ventana temporal. Usar
+      cuando preguntan sobre tiempos de espera, cuellos de botella, eficiencia
+      de ciclo.
+    tabla_fuente: df_loads+df_dumps
+    parametros:
+      - nombre: ventana_horas
+        tipo: int
+        requerido: false
+        default: 2
+      - nombre: excav_filtro
+        tipo: list[string]
+        requerido: false
+        descripcion: Filtrar por pala/excavadora específica (columna excav).
+    columnas_usadas:
+      [truck, excav, queuetime, spottime, loadingtime, dumpingtime, arrivetimestamp]
+
+# Notas de implementación para Replit Agent:
+# - "ventana_horas" siempre se calcula contra el máximo timestamp disponible
+#   en la tabla (no contra datetime.now()), porque los CSV del prototipo son
+#   un snapshot fijo, no datos en vivo.
+# - eqmttype_filtro y materialtype_filtro deben validar contra los valores
+#   reales documentados arriba; si el valor no existe, devolver un error
+#   explícito, no un resultado vacío silencioso.
