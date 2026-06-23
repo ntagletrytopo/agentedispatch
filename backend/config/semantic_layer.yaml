@@ -1,0 +1,129 @@
+# =====================================================================
+# CAPA SEMÁNTICA  —  fuente única de verdad de los KPIs
+# Cada métrica se define UNA vez. El agente la consulta por nombre;
+# nunca escribe SQL. Para migrar a dbt/Cube, este archivo es el mapa.
+# =====================================================================
+
+# Tablas base disponibles (creadas en db.py sobre DuckDB)
+#   states  -> uso del tiempo (1 fila por intervalo de estado de un equipo)
+#   ciclos  -> loads ⋈ dumps (1 fila por ciclo carga→descarga)
+#   loads / dumps -> tablas crudas por si se necesitan
+
+dimensiones:
+  turno:        { tabla_states: fullshiftname, tabla_ciclos: fullshiftname }
+  grupo:        { tabla_states: crew,          tabla_ciclos: crew }
+  equipo:       { tabla_states: equipment,     tabla_ciclos: truck }
+  pala:         { tabla_ciclos: excav }
+  unidad:       { tabla_states: unit }            # Pala, Camion, Chancador...
+  categoria:    { tabla_states: category }
+  razon:        { tabla_states: reason }
+  material:     { tabla_ciclos: materialtype }
+  destino_tipo: { tabla_ciclos: dest_unit }       # Chancado, Botadero, Stock
+  origen:       { tabla_ciclos: loadlocation }
+  region:       { tabla_states: region, tabla_ciclos: region }
+
+# Conjuntos de unidades reutilizables
+grupos_equipo:
+  carguio:    ["Pala", "Excavadora", "Carg.Fr.apoyo"]
+  transporte: ["Camion"]
+  chancado:   ["Chancador"]
+
+metrics:
+
+  # ---- Uso del tiempo (base: states; duración recortada a la ventana) ----
+  utilizacion:
+    label: "Utilización"
+    descripcion: "Tiempo operativo / tiempo disponible. Mide cuánto del tiempo disponible el equipo estuvo operando (efectivo + demoras)."
+    base: states
+    time_weighted: true
+    formato: pct
+    expr: "100.0 * sum(dur) FILTER (WHERE status IN ('Efectivo','Demora')) / NULLIF(sum(dur) FILTER (WHERE status <> 'Mantencion'),0)"
+
+  disponibilidad:
+    label: "Disponibilidad física"
+    descripcion: "Tiempo disponible / tiempo nominal. Mide cuánto del tiempo el equipo NO estuvo en mantención."
+    base: states
+    time_weighted: true
+    formato: pct
+    expr: "100.0 * sum(dur) FILTER (WHERE status <> 'Mantencion') / NULLIF(sum(dur),0)"
+
+  uso_efectivo:
+    label: "Uso efectivo"
+    descripcion: "Tiempo efectivo / tiempo operativo. Del tiempo operando, cuánto fue trabajo efectivo (sin demoras)."
+    base: states
+    time_weighted: true
+    formato: pct
+    expr: "100.0 * sum(dur) FILTER (WHERE status = 'Efectivo') / NULLIF(sum(dur) FILTER (WHERE status IN ('Efectivo','Demora')),0)"
+
+  horas_efectivas:
+    label: "Horas efectivas"
+    descripcion: "Suma de horas en estado Efectivo."
+    base: states
+    time_weighted: true
+    formato: horas
+    expr: "sum(dur) FILTER (WHERE status = 'Efectivo') / 3600.0"
+
+  horas_demora:
+    label: "Horas en demora"
+    descripcion: "Suma de horas en estado Demora (pérdidas operativas)."
+    base: states
+    time_weighted: true
+    formato: horas
+    expr: "sum(dur) FILTER (WHERE status = 'Demora') / 3600.0"
+
+  # ---- Producción y acarreo (base: ciclos; tiempo por evento) ----
+  envio_mina:
+    label: "Envío mina"
+    descripcion: "Toneladas de MINERAL enviadas a chancado (lo que alimenta a planta)."
+    base: ciclos
+    time_column: dumpingtimestamp
+    formato: toneladas
+    expr: "sum(tons) FILTER (WHERE isore = 1 AND dest_unit = 'Chancado')"
+
+  movimiento_total:
+    label: "Movimiento total"
+    descripcion: "Toneladas totales movidas (mineral + estéril, a cualquier destino)."
+    base: ciclos
+    time_column: dumpingtimestamp
+    formato: toneladas
+    expr: "sum(tons)"
+
+  esteril:
+    label: "Estéril a botadero"
+    descripcion: "Toneladas de estéril (lastre) enviadas a botadero."
+    base: ciclos
+    time_column: dumpingtimestamp
+    formato: toneladas
+    expr: "sum(tons) FILTER (WHERE iswaste = 1 AND dest_unit = 'Botadero')"
+
+  viajes:
+    label: "N° de viajes"
+    descripcion: "Cantidad de ciclos (viajes) completados."
+    base: ciclos
+    time_column: dumpingtimestamp
+    formato: entero
+    expr: "count(*)"
+
+  tons_por_viaje:
+    label: "Toneladas por viaje"
+    descripcion: "Factor de carga promedio (toneladas medias por ciclo)."
+    base: ciclos
+    time_column: dumpingtimestamp
+    formato: decimal
+    expr: "avg(tons)"
+
+  tiempo_ciclo_min:
+    label: "Tiempo de ciclo"
+    descripcion: "Duración promedio del ciclo completo, en minutos."
+    base: ciclos
+    time_column: dumpingtimestamp
+    formato: minutos
+    expr: "avg( (emptytravelduration + queue_pala + spottime + loadingtime + fulltravelduration + cola_descarga + dumpingtime) / 60.0 )"
+
+  cola_chancado_min:
+    label: "Cola en chancado"
+    descripcion: "Tiempo promedio de cola de camiones en chancado, en minutos."
+    base: ciclos
+    time_column: dumpingtimestamp
+    formato: minutos
+    expr: "avg(cola_descarga / 60.0) FILTER (WHERE dest_unit = 'Chancado')"

@@ -1,62 +1,97 @@
-# Asistente de despacho — prototipo conversacional
+# Asistente de Despacho — MVP
 
-Asistente conversacional para jefe de turno, superintendente y gerente, que responde
-preguntas operacionales en lenguaje natural ("¿qué utilización tiene el carguío las
-últimas 2 horas?") accediendo a datos reales de operación mina, y entrega una
-respuesta clara y ejecutiva — no un dashboard, no una tabla cruda.
+Asistente conversacional para **jefe de turno, superintendente y gerente** de una
+mina de rajo abierto. Responde preguntas operativas ("¿qué utilización tiene el
+carguío las últimas 2 horas?", "¿qué afectó el envío mina el último turno?")
+accediendo a fuentes gobernadas, con respuestas ejecutivas y **explicables**.
 
-> Para el contexto completo de arquitectura y las decisiones de diseño, ver
-> [`AGENT_BRIEF.md`](./AGENT_BRIEF.md). Ese archivo es la fuente de verdad para
-> cualquier desarrollo (humano o agente) sobre este repo.
+Construido sobre dos capas que escalan:
 
-## Qué es esto (y qué no es)
+- **Capa semántica** (`config/semantic_layer.yaml` → DuckDB): define cada KPI una
+  sola vez. El agente consulta métricas por nombre; nunca escribe SQL.
+- **Capa ontológica** (grafo de propiedades en Kuzu, Cypher): clases y relaciones
+  tipadas. Habilita el diagnóstico de causa raíz multi-salto y es la ruta de
+  migración a Neo4j.
 
-- **Es** un prototipo funcional conectado a 3 tablas CSV reales de operación
-  (estados de equipo, ciclos de carguío, ciclos de transporte/descarga).
-- **No es** un dashboard de BI. No hay gráficos como entregable principal — el
-  entregable es texto ejecutivo con cifras exactas y trazables.
-- **Está diseñado para escalar**: el contrato entre capas (cálculo → redacción)
-  no cambia cuando la fuente de datos pase de CSV a una base de datos real, y
-  el catálogo de funciones (`tools.yaml`) no cambia cuando el transporte pase
-  de function-calling nativo a un servidor MCP real.
-
-## Estructura del repo
+## Arquitectura
 
 ```
-.
-├── AGENT_BRIEF.md           ← leer primero. Contexto completo para desarrollo.
-├── backend/
-│   ├── app/                 ← FastAPI: endpoint /chat, router, capa de cálculo, redactor
-│   ├── config/
-│   │   ├── tools.yaml        ← catálogo de funciones de cálculo (qué puede calcular el sistema)
-│   │   └── ontologia.yaml    ← vocabulario del dominio (sinónimos, mapeos)
-│   ├── data/                 ← los 3 CSV del prototipo
-│   └── tests/                ← tests de las funciones de cálculo contra los CSV reales
-├── frontend/                 ← React: chat UI
-└── docs/
-    └── preguntas_validacion.md  ← preguntas reales que el sistema debe responder bien
+React (chat + rol)
+   │  POST /chat
+FastAPI
+   │
+Agente (LLM, tool-calling, rol-aware, explicable)
+   │            │                    │
+listar_       consultar_         diagnostico_
+metricas      metrica            causa_raiz
+   │            │                    │
+   │      Capa semántica         Grafo (Kuzu/Cypher)
+   │            │                    │
+   └────────  DuckDB  ────────────────┘
+        loads · dumps · states · vista ciclos
+                  ▲
+        df_loads · df_dumps · df_states (CSV)
 ```
 
-## Cómo correrlo (una vez desarrollado)
+Las métricas van por la capa semántica (consistencia); los "¿por qué?" recorren el
+grafo (causa raíz). Es exactamente el diseño Fase 1 + Fase 2; falta solo el vector
+store (Fase 3) para cruzar con reportes de turno en texto.
 
+## Componentes
+
+| Archivo | Rol |
+|---|---|
+| `app/db.py` | Carga CSV → DuckDB y crea la vista `ciclos` (loads ⋈ dumps por `nextshiftdumpid`). |
+| `config/semantic_layer.yaml` | Definición gobernada de KPIs y dimensiones. |
+| `app/semantic.py` | Compila métrica + cortes + ventana → SQL DuckDB. |
+| `app/timewin.py` | Resuelve "últimas N h", "último turno", "turno actual". |
+| `app/graph.py` | Construye el grafo ontológico en Kuzu + consultas de causa raíz. |
+| `app/tools.py` | Herramientas del agente (envuelven semántica y grafo). |
+| `app/agent.py` | Loop de tool-calling con la API de Claude, consciente del rol. |
+| `app/main.py` | FastAPI: `/chat`, `/health`, `/metricas`. |
+| `frontend/` | UI React (chat, selector de rol, traza de fuente). |
+
+## Cómo correr
+
+### Backend
 ```bash
-# Backend
 cd backend
-cp .env.example .env        # completar ANTHROPIC_API_KEY
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --reload
+export ANTHROPIC_API_KEY=sk-ant-...        # tu key
+uvicorn app.main:app --reload --port 8000
+```
+Prueba sin UI: `curl localhost:8000/metricas` o abre `http://localhost:8000/docs`.
 
-# Frontend
+### Frontend
+```bash
 cd frontend
 npm install
-npm run dev
+npm run dev        # http://localhost:5173
 ```
 
-## Estado del proyecto
+## El "ahora" del prototipo
 
-- [ ] Capa de cálculo (`backend/app/calculations.py`) sobre las 3 tablas
-- [ ] Router de intención (function-calling nativo, ver `AGENT_BRIEF.md` → Fase 1)
-- [ ] Redactor ejecutivo
-- [ ] Endpoint `/chat` con streaming
-- [ ] Frontend de chat mínimo
-- [ ] Tests contra `docs/preguntas_validacion.md`
+Los datos llegan hasta **2026-06-22 13:29**, así que el sistema usa ese máximo como
+"ahora". Por eso "últimas 2 horas" y "último turno" tienen sentido sobre la muestra.
+Con datos en vivo, basta cambiar `now_ts()` en `db.py` por el reloj real.
+
+## Cómo escalar
+
+1. **Datos reales** — reemplaza `db.connect()` por una conexión a tu warehouse
+   (DuckDB → Snowflake/Databricks/Postgres). El resto no cambia. Para datos en vivo,
+   ingesta CDC al warehouse y refresca el grafo por turno.
+2. **Migrar el grafo a Neo4j** — las consultas Cypher de `graph.py` se mueven casi
+   tal cual; cambia el conector.
+3. **Migrar la capa semántica a dbt/Cube** — `semantic_layer.yaml` es el mapa: las
+   métricas pasan a MetricFlow/Cube y se exponen por MCP.
+4. **Fase 3: vector store** — agrega reportes de turno como una herramienta más
+   (`buscar_reportes`) sin tocar lo existente. El agente la ruteará igual.
+
+## Notas
+
+- El agente nunca inventa cifras: todo número proviene de una herramienta y la UI
+  muestra la traza (qué se consultó). Esto es clave para la confianza de un
+  superintendente o gerente.
+- Las fórmulas de utilización/disponibilidad están en el YAML y son ajustables a la
+  definición exacta de tu operación.
