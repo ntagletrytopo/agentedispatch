@@ -1,27 +1,68 @@
 """
-Entrypoint FastAPI. Expone un único endpoint /chat que orquesta:
-  pregunta usuario -> router.elegir_funcion -> calculations.<funcion> ->
-  redactor.redactar_respuesta -> respuesta al cliente (streaming SSE).
+main.py — API FastAPI.
 
-IMPLEMENTAR:
-  - Cargar los DataFrames una vez al boot (app/data_loader.load_data()),
-    guardarlos en el estado de la app (no recargar por request).
-  - POST /chat: recibe {"pregunta": str, "rol": str opcional}, ejecuta el
-    flujo de 3 pasos, devuelve streaming de la respuesta del redactor.
-  - Manejar el caso donde router.elegir_funcion no encuentra una función
-    adecuada: responder explícitamente "no tengo una función para
-    responder esto" en vez de forzar una respuesta.
-  - CORS abierto para desarrollo local / Replit (ajustar en producción).
+POST /chat          -> {pregunta, historial?}  ->  {respuesta, traza, especialista}
+GET  /health        -> estado y 'ahora' del sistema
+GET  /metricas      -> catálogo de la capa semántica (debug)
+GET  /especialistas -> lista de agentes especialistas disponibles
 """
-
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+import os
 
-app = FastAPI(title="Asistente de despacho — prototipo")
+from app import tools, agents
+
+app = FastAPI(title="Asistente de Despacho — MVP")
+app.add_middleware(
+    CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"],
+)
+
+_static = os.path.join(os.path.dirname(__file__), "..", "static")
+app.mount("/static", StaticFiles(directory=_static), name="static")
+
+
+@app.get("/")
+def index():
+    return FileResponse(os.path.join(_static, "index.html"))
+
+CTX = None  # se carga en el startup
+
+
+@app.on_event("startup")
+def _startup():
+    global CTX
+    CTX = tools.Contexto()   # carga CSV->DuckDB, capa semántica y grafo
+
+
+class ChatIn(BaseModel):
+    pregunta: str
+    historial: list | None = None
 
 
 @app.get("/health")
-def health() -> dict:
-    return {"status": "ok"}
+def health():
+    return {"ok": True, "ahora": CTX.now if CTX else None}
 
 
-# TODO: endpoint POST /chat
+@app.get("/metricas")
+def metricas():
+    return tools.listar_metricas(CTX)
+
+
+@app.get("/especialistas")
+def especialistas():
+    return {"especialistas": [
+        {"id": k, "nombre": v["nombre"], "descripcion": v["descripcion"]}
+        for k, v in agents.ESPECIALISTAS.items()
+    ]}
+
+
+@app.post("/chat")
+def chat(body: ChatIn):
+    texto, traza, esp = agents.responder(CTX, body.pregunta, body.historial)
+    nombre = agents.ESPECIALISTAS.get(esp, {}).get("nombre") if esp else None
+    return {"respuesta": texto, "traza": traza, "ahora": CTX.now,
+            "especialista": esp, "especialista_nombre": nombre}

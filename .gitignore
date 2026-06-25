@@ -1,27 +1,42 @@
-# Python
-__pycache__/
-*.pyc
+# ==== Python ====
+# Entornos virtuales (NUNCA al repo: miles de archivos y rutas muy largas)
 .venv/
 venv/
+env/
+ENV/
+**/.venv/
+
+__pycache__/
+*.py[cod]
+*$py.class
 *.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
-# Secretos — nunca commitear
+# Secretos / configuración local
 .env
-backend/.env
+*.env
+!.env.example
 
-# Node / frontend
+# ==== Node / Frontend ====
 node_modules/
 frontend/dist/
 frontend/.vite/
+npm-debug.log*
+yarn-error.log*
 
-# Editor / OS
-.DS_Store
+# ==== Datos temporales / artefactos ====
+*.duckdb
+*.parquet
+kuzu_*/
+*.log
+
+# ==== Editor / SO ====
 .vscode/
-*.swp
-
-# Replit
-.replit
-replit.nix
-.config/
-.upm/
-.cache/
+.idea/
+.DS_Store
+Thumbs.db

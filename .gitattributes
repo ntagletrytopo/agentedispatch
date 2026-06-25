@@ -1,0 +1,34 @@
+# Normaliza saltos de línea: Git guarda LF en el repo y NO los convierte a
+# CRLF en el working tree (evita la advertencia "LF will be replaced by CRLF"
+# en Windows y mantiene consistencia entre Windows/Mac/Linux y la CI).
+* text=auto eol=lf
+
+# Tipos de texto explícitos (por si la autodetección falla)
+*.py    text eol=lf
+*.js    text eol=lf
+*.jsx   text eol=lf
+*.ts    text eol=lf
+*.tsx   text eol=lf
+*.json  text eol=lf
+*.yaml  text eol=lf
+*.yml   text eol=lf
+*.md    text eol=lf
+*.css   text eol=lf
+*.html  text eol=lf
+*.csv   text eol=lf
+*.txt   text eol=lf
+*.sh    text eol=lf
+
+# Scripts de Windows: conservar CRLF
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+*.ps1   text eol=crlf
+
+# Binarios: nunca tocar
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.pdf   binary
+*.parquet binary

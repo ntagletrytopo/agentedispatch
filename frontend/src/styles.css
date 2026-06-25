@@ -1,0 +1,66 @@
+:root{
+  /* Paleta Antofagasta Minerals */
+  --petrol:#0E7C8B; --petrol-dark:#0B5A66; --petrol-light:#3FA9B4;
+  --orange:#E2611E; --blue:#1E6E8C;
+  --bg:#eef2f4; --panel:#ffffff; --panel2:#f3f6f8; --border:#d8e0e4;
+  --text:#21323d; --muted:#6a7b88;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);
+  -webkit-font-smoothing:antialiased}
+.app{max-width:780px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column}
+
+/* header */
+.top{position:sticky;top:0;background:rgba(255,255,255,.95);backdrop-filter:blur(8px);
+  border-bottom:2px solid var(--petrol);padding:12px 18px;display:flex;
+  align-items:center;gap:12px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:10px}
+.logo svg{display:block}
+.wordmark{line-height:1.05}
+.wordmark .a{font-weight:800;letter-spacing:.5px;color:var(--petrol-dark);font-size:15px}
+.wordmark .m{font-weight:500;letter-spacing:2px;color:var(--muted);font-size:11px}
+.subtitle{font-size:12px;color:var(--muted);border-left:1px solid var(--border);
+  padding-left:12px;margin-left:2px}
+.clock{font-family:var(--mono);font-size:12px;color:var(--petrol);margin-left:auto;
+  background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:5px 10px}
+
+/* chat */
+.chat{flex:1;padding:18px;display:flex;flex-direction:column;gap:14px;overflow-y:auto}
+.msg{max-width:88%;padding:12px 14px;border-radius:12px;line-height:1.6;font-size:14.5px;
+  white-space:pre-wrap;box-shadow:0 1px 2px rgba(16,40,50,.05)}
+.msg.user{align-self:flex-end;background:var(--petrol);color:#fff;border:1px solid var(--petrol-dark)}
+.msg.bot{align-self:flex-start;background:var(--panel);border:1px solid var(--border)}
+.msg.bot.err{border-color:#d98b8b;background:#fff3f3}
+.msg.thinking{color:var(--muted);font-style:italic}
+.tag{display:inline-block;font-family:var(--mono);font-size:10.5px;font-weight:600;
+  letter-spacing:.3px;color:var(--orange);background:#fdf0e8;border:1px solid #f4d3bf;
+  border-radius:999px;padding:2px 9px;margin-bottom:8px}
+
+/* fuente / traza */
+.src{margin-top:10px;border-top:1px dashed var(--border);padding-top:8px}
+.src summary{cursor:pointer;color:var(--petrol);font-family:var(--mono);font-size:11px;list-style:none}
+.src summary::before{content:"▸ ";}
+.src[open] summary::before{content:"▾ ";}
+.trace{margin:8px 0 0;font-family:var(--mono);font-size:11px;color:var(--muted)}
+.trace .tool{color:var(--orange);font-weight:600}
+.trace pre{margin:4px 0 10px;white-space:pre-wrap;word-break:break-word;
+  background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:8px;color:var(--text)}
+
+/* input */
+.bar{border-top:1px solid var(--border);padding:12px 18px;background:var(--panel)}
+.chips{display:flex;gap:8px;overflow-x:auto;margin-bottom:10px;padding-bottom:2px}
+.chips button{white-space:nowrap;background:var(--panel2);border:1px solid var(--border);
+  color:var(--petrol-dark);font-size:12px;padding:6px 11px;border-radius:999px;cursor:pointer}
+.chips button:hover{color:#fff;background:var(--petrol);border-color:var(--petrol)}
+.row{display:flex;gap:8px}
+.row input{flex:1;background:var(--panel);border:1px solid var(--border);color:var(--text);
+  border-radius:10px;padding:12px 14px;font-size:14.5px;font-family:var(--sans)}
+.row input:focus{outline:none;border-color:var(--petrol);box-shadow:0 0 0 3px rgba(14,124,139,.12)}
+.row button{background:var(--orange);color:#fff;border:0;border-radius:10px;
+  padding:0 20px;font-weight:700;cursor:pointer}
+.row button:hover{background:#c9521a}
+.row button:disabled{opacity:.5;cursor:default}
+.hint{color:var(--muted);font-size:12px;margin:14px 18px;line-height:1.6}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}

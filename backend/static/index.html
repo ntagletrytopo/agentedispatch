@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Antofagasta Minerals · Asistente de Despacho</title>
+<style>
+:root{
+  /* Paleta Antofagasta Minerals */
+  --petrol:#0E7C8B;          /* teal corporativo */
+  --petrol-dark:#0B5A66;
+  --petrol-light:#3FA9B4;
+  --orange:#E2611E;          /* naranja del isotipo */
+  --blue:#1E6E8C;
+  --bg:#eef2f4; --panel:#ffffff; --panel2:#f3f6f8; --border:#d8e0e4;
+  --text:#21323d; --muted:#6a7b88;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+#app{max-width:780px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;background:var(--bg)}
+
+/* header */
+#top{position:sticky;top:0;background:rgba(255,255,255,.95);backdrop-filter:blur(8px);
+  border-bottom:2px solid var(--petrol);padding:12px 18px;display:flex;
+  align-items:center;gap:12px;flex-wrap:wrap;z-index:10}
+.logo{display:flex;align-items:center;gap:10px}
+.logo svg{display:block}
+.wordmark{line-height:1.05}
+.wordmark .a{font-weight:800;letter-spacing:.5px;color:var(--petrol-dark);font-size:15px}
+.wordmark .m{font-weight:500;letter-spacing:2px;color:var(--muted);font-size:11px}
+.subtitle{font-size:12px;color:var(--muted);border-left:1px solid var(--border);padding-left:12px;margin-left:2px}
+#clock{font-family:var(--mono);font-size:12px;color:var(--petrol);margin-left:auto;
+  background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:5px 10px}
+
+/* chat */
+#chat{flex:1;padding:18px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;min-height:0}
+.msg{max-width:88%;padding:12px 14px;border-radius:12px;line-height:1.6;font-size:14.5px;white-space:pre-wrap;word-break:break-word;
+  box-shadow:0 1px 2px rgba(16,40,50,.05)}
+.msg.user{align-self:flex-end;background:var(--petrol);color:#fff;border:1px solid var(--petrol-dark)}
+.msg.bot{align-self:flex-start;background:var(--panel);border:1px solid var(--border)}
+.msg.err{border-color:#d98b8b!important;background:#fff3f3}
+.msg.thinking{color:var(--muted);font-style:italic}
+.tag{display:inline-block;font-family:var(--mono);font-size:10.5px;font-weight:600;letter-spacing:.3px;
+  color:var(--orange);background:#fdf0e8;border:1px solid #f4d3bf;border-radius:999px;padding:2px 9px;margin-bottom:8px}
+details.src{margin-top:10px;border-top:1px dashed var(--border);padding-top:8px}
+details.src summary{cursor:pointer;color:var(--petrol);font-family:var(--mono);font-size:11px;list-style:none}
+details.src summary::before{content:"▸ ";}
+details.src[open] summary::before{content:"▾ ";}
+.trace{margin:8px 0 0;font-family:var(--mono);font-size:11px;color:var(--muted)}
+.trace .tool{color:var(--orange);font-weight:600}
+.trace pre{margin:4px 0 10px;white-space:pre-wrap;word-break:break-word;
+  background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:8px;color:var(--text)}
+
+/* input */
+#bar{border-top:1px solid var(--border);padding:12px 18px;background:var(--panel)}
+#chips{display:flex;gap:8px;overflow-x:auto;margin-bottom:10px;padding-bottom:2px}
+#chips button{white-space:nowrap;background:var(--panel2);border:1px solid var(--border);
+  color:var(--petrol-dark);font-size:12px;padding:6px 11px;border-radius:999px;cursor:pointer;transition:all .15s}
+#chips button:hover{color:#fff;background:var(--petrol);border-color:var(--petrol)}
+#row{display:flex;gap:8px}
+#input{flex:1;background:var(--panel);border:1px solid var(--border);color:var(--text);
+  border-radius:10px;padding:12px 14px;font-size:14.5px;font-family:var(--sans)}
+#input:focus{outline:none;border-color:var(--petrol);box-shadow:0 0 0 3px rgba(14,124,139,.12)}
+#send{background:var(--orange);color:#fff;border:0;border-radius:10px;
+  padding:0 20px;font-weight:700;cursor:pointer;font-size:14px}
+#send:hover{background:#c9521a}
+#send:disabled{opacity:.5;cursor:default}
+#hint{color:var(--muted);font-size:12px;margin:14px 18px;line-height:1.6}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <div class="logo">
+      <svg width="40" height="30" viewBox="0 0 40 30" aria-label="Antofagasta Minerals">
+        <polygon points="0,30 10,8 20,30" fill="#3FA9B4"/>
+        <polygon points="11,30 20,2 29,30" fill="#E2611E"/>
+        <polygon points="20,30 30,9 40,30" fill="#0E7C8B"/>
+      </svg>
+      <div class="wordmark">
+        <div class="a">ANTOFAGASTA</div>
+        <div class="m">MINERALS</div>
+      </div>
+    </div>
+    <div class="subtitle">Asistente de despacho</div>
+    <div id="clock">—</div>
+  </div>
+  <div id="chat">
+    <div id="hint">Pregunta por utilización y disponibilidad, tiempos de ciclo (carga, descarga, viaje, aculatamiento, colas), comparación entre turnos o cuellos de botella. Un equipo de agentes especialistas resuelve cada tema. Cada respuesta muestra su fuente.</div>
+  </div>
+  <div id="bar">
+    <div id="chips"></div>
+    <div id="row">
+      <input id="input" placeholder="Escribe tu pregunta…"/>
+      <button id="send">Enviar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = 'http://localhost:8000'
+let busy = false
+
+const EJEMPLOS = [
+  'Desglosa el tiempo de ciclo del último turno',
+  '¿Qué disponibilidad tienen las palas del turno actual?',
+  'Compara utilización y pérdidas entre los últimos turnos',
+  '¿Cuál es el cuello de botella ahora?',
+]
+
+const chips = document.getElementById('chips')
+EJEMPLOS.forEach(e => {
+  const b = document.createElement('button')
+  b.textContent = e
+  b.onclick = () => enviar(e)
+  chips.appendChild(b)
+})
+
+fetch(`${API}/health`).then(r => r.json()).then(d => {
+  if (d.ahora) document.getElementById('clock').textContent = 'ahora ' + d.ahora
+}).catch(() => {})
+
+document.getElementById('send').onclick = () => enviar()
+document.getElementById('input').addEventListener('keydown', e => { if (e.key === 'Enter') enviar() })
+
+function addMsg(text, cls, traza, especialista) {
+  const hint = document.getElementById('hint')
+  if (hint) hint.remove()
+
+  const chat = document.getElementById('chat')
+  const div = document.createElement('div')
+  div.className = 'msg ' + cls
+
+  if (especialista) {
+    const tag = document.createElement('div')
+    tag.className = 'tag'
+    tag.textContent = '◆ ' + especialista
+    div.appendChild(tag)
+  }
+  div.appendChild(document.createTextNode(text))
+
+  if (traza && traza.length) {
+    const det = document.createElement('details')
+    det.className = 'src'
+    const sum = document.createElement('summary')
+    sum.textContent = `Fuente · ${traza.length} consulta${traza.length > 1 ? 's' : ''}`
+    det.appendChild(sum)
+    const trace = document.createElement('div')
+    trace.className = 'trace'
+    traza.forEach(t => {
+      const entry = document.createElement('div')
+      const tool = document.createElement('span')
+      tool.className = 'tool'
+      tool.textContent = t.herramienta
+      entry.appendChild(tool)
+      entry.appendChild(document.createTextNode('(' + JSON.stringify(t.args) + ')'))
+      const pre = document.createElement('pre')
+      pre.textContent = JSON.stringify(t.resultado, null, 1)
+      entry.appendChild(pre)
+      trace.appendChild(entry)
+    })
+    det.appendChild(trace)
+    div.appendChild(det)
+  }
+
+  chat.appendChild(div)
+  div.scrollIntoView({ behavior: 'smooth' })
+  return div
+}
+
+async function enviar(texto) {
+  const input = document.getElementById('input')
+  const pregunta = (texto ?? input.value).trim()
+  if (!pregunta || busy) return
+  input.value = ''
+  busy = true
+  document.getElementById('send').disabled = true
+
+  addMsg(pregunta, 'user')
+  const thinking = addMsg('consultando…', 'bot thinking')
+
+  try {
+    const r = await fetch(`${API}/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pregunta }),
+    })
+    const d = await r.json()
+    thinking.remove()
+    addMsg(d.respuesta, 'bot', d.traza, d.especialista_nombre)
+  } catch {
+    thinking.remove()
+    addMsg('No pude contactar al backend. ¿Está corriendo en ' + API + '?', 'bot err')
+  } finally {
+    busy = false
+    document.getElementById('send').disabled = false
+  }
+}
+</script>
+</body>
+</html>
