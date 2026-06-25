@@ -30,6 +30,9 @@ def resolve(con, expr: str | None):
     e = (expr or "").lower().strip()
     shifts = _shifts(con)
 
+    # rango real de los datos (para acotar ventanas largas a lo que existe)
+    dato_min = con.execute("SELECT min(moment) FROM states").fetchone()[0]
+
     # "últimas N horas/minutos"
     m = re.search(r"[uú]ltim[ao]s?\s+(\d+)\s*(h|hora|horas|min|minuto|minutos)", e)
     if m:
@@ -38,6 +41,24 @@ def resolve(con, expr: str | None):
         ini = now - delta
         return {"tipo": "ventana", "ini": str(ini), "fin": str(now),
                 "etiqueta": f"últimas {n} {'horas' if delta.seconds>=3600 or delta.days else 'minutos'}"}
+
+    # "última semana" / "últimos N días/semanas" / "este mes"
+    m = re.search(r"[uú]ltim[ao]s?\s+(\d+)?\s*(d[ií]as?|semanas?|mes(?:es)?)", e)
+    if m or "semana" in e or "esta semana" in e:
+        n = int(m.group(1)) if (m and m.group(1)) else 1
+        unidad = (m.group(2) if m else "semana")
+        if unidad.startswith("semana"):
+            dias, etiq = n * 7, ("última semana" if n == 1 else f"últimas {n} semanas")
+        elif unidad.startswith("mes"):
+            dias, etiq = n * 30, ("último mes" if n == 1 else f"últimos {n} meses")
+        else:
+            dias, etiq = n, (f"último día" if n == 1 else f"últimos {n} días")
+        ini = now - timedelta(days=dias)
+        # acota al inicio real de los datos y avisa si la ventana excede la muestra
+        if dato_min and ini < dato_min:
+            ini = dato_min
+            etiq += f" (datos disponibles desde {dato_min})"
+        return {"tipo": "ventana", "ini": str(ini), "fin": str(now), "etiqueta": etiq}
 
     # "último turno" / "turno actual" / "turno anterior"
     if "turno" in e:

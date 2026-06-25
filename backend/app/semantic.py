@@ -6,6 +6,7 @@ y los filtros, y COMPILA el SQL correcto contra DuckDB. El LLM nunca ve esto:
 solo elige nombre de métrica y cortes. Aquí vive la lógica de negocio.
 """
 from pathlib import Path
+import math
 import yaml
 
 CFG = Path(__file__).resolve().parent.parent / "config" / "semantic_layer.yaml"
@@ -37,6 +38,9 @@ def _col(layer, dim, base):
 def build_sql(layer, metric, win, group_by=None, filtros=None) -> str:
     m = layer["metrics"][metric]
     base = m["base"]
+    # group_by puede venir como string ('grupo') o lista (['grupo']) desde el LLM
+    if isinstance(group_by, str):
+        group_by = [group_by]
     group_by = group_by or []
     filtros = dict(filtros or {})
     where = []
@@ -93,6 +97,11 @@ def run_metric(con, layer, metric, win, group_by=None, filtros=None):
     m = layer["metrics"][metric]
     sql = build_sql(layer, metric, win, group_by, filtros)
     rows = con.execute(sql).df().to_dict(orient="records")
+    # sanea nan (grupo sin datos en la ventana) -> None, para no romper el JSON
+    for row in rows:
+        for k, v in row.items():
+            if isinstance(v, float) and math.isnan(v):
+                row[k] = None
     return {
         "metrica": metric,
         "label": m["label"],
