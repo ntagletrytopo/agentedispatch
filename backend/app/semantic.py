@@ -102,7 +102,8 @@ def run_metric(con, layer, metric, win, group_by=None, filtros=None):
         for k, v in row.items():
             if isinstance(v, float) and math.isnan(v):
                 row[k] = None
-    return {
+
+    out = {
         "metrica": metric,
         "label": m["label"],
         "formato": m.get("formato", "decimal"),
@@ -110,3 +111,18 @@ def run_metric(con, layer, metric, win, group_by=None, filtros=None):
         "filas": rows,
         "sql": sql,          # explicabilidad: qué se ejecutó exactamente
     }
+
+    # Guardia: un ratio (utilización/disponibilidad/uso efectivo) agrupado por
+    # 'razon' o 'categoria' NO es interpretable (cada razón es de un solo
+    # estado -> el ratio da ~100% en todas). Avisar y orientar a la métrica
+    # correcta para causa raíz.
+    gb = [group_by] if isinstance(group_by, str) else (group_by or [])
+    if m.get("formato") == "pct" and any(g in ("razon", "categoria") for g in gb):
+        out["nota"] = (
+            f"Agrupar '{metric}' (un ratio) por {', '.join(gb)} no es interpretable: "
+            "cada razón/categoría pertenece a un solo estado, así que el ratio da ~100% "
+            "en todas. Para la causa raíz de una baja utilización usa la métrica "
+            "'horas_demora' agrupada por 'razon' (cuánto tiempo se perdió por cada motivo) "
+            "y compárala con 'horas_efectivas'."
+        )
+    return out

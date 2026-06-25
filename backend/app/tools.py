@@ -223,9 +223,12 @@ TOOLS_SPEC = [
                     "metrica": {"type": "string", "description": "nombre de la métrica"},
                     "ventana": {"type": "string", "description": "expresión temporal: 'ultimas 2 horas', 'ultimo turno', 'turno actual', 'hoy'"},
                     "agrupar_por": {"type": "array", "items": {"type": "string"},
-                                    "description": "dimensiones para desglosar: turno, grupo, equipo, pala, unidad, material, destino_tipo, razon, categoria"},
+                                    "description": ("dimensiones para desglosar. IMPORTANTE: 'grupo' = cuadrilla/crew "
+                                                    "(valores G1, G2) — úsala para 'por grupo'/'G1 vs G2'. 'turno' = jornada "
+                                                    "A/B por fecha (ej '22-JUN-2026 A'). Otras: equipo, pala, unidad, "
+                                                    "material, destino_tipo, razon, categoria. No confundas grupo con turno.")},
                     "filtros": {"type": "object",
-                                "description": "filtros, ej: {'grupo_equipo':'carguio'} para palas, o {'grupo':'G1'}, {'material':'Mineral Media'}"},
+                                "description": "filtros, ej: {'grupo_equipo':'carguio'} para palas, o {'grupo':'G1'} (cuadrilla), {'material':'Mineral Media'}"},
                 },
                 "required": ["metrica"],
             },

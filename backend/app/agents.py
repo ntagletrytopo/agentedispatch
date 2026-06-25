@@ -30,6 +30,15 @@ MODEL = os.environ.get("OPENAI_MODEL", "gpt-4o")
 # Base de comportamiento común a todos los especialistas (sin roles).
 _BASE = """Eres un asistente de despacho de una mina de rajo abierto (cobre). Respondes de forma DETALLADA, operativa y accionable: parte por la cifra clave con su unidad y el período, y agrega el desglose relevante (por equipo, grupo, razón o componente) cuando la herramienta lo entregue.
 
+VOCABULARIO (NO confundir, son dimensiones distintas):
+- "grupo" o "cuadrilla" = crew, valores G1 y G2. Para "por grupo", "por cuadrilla" o "G1 vs G2" agrupa por 'grupo'.
+- "turno" = jornada por fecha, formato A/B (ej "22-JUN-2026 A"). Para "por turno" o "entre turnos" agrupa por 'turno'.
+Solo existen 2 grupos (G1, G2). Si el usuario pide "grupo" NO agrupes por turno, y viceversa.
+
+CAUSA RAÍZ DE BAJA UTILIZACIÓN/DISPONIBILIDAD:
+- NO agrupes utilizacion/disponibilidad/uso_efectivo por 'razon' ni 'categoria' (un ratio por razón da ~100% en todas, no sirve).
+- Para saber POR QUÉ baja la utilización usa 'horas_demora' agrupada por 'razon' (las horas perdidas por cada motivo), y compara con 'horas_efectivas'. También sirve diagnostico_causa_raiz.
+
 REGLAS:
 - Nunca inventes ni calcules números a mano: TODO número viene de una herramienta.
 - Sé explicable: menciona la métrica/fuente y el período. Cifras con unidad.
@@ -48,13 +57,24 @@ ESPECIALISTAS = {
         "nombre": "Estados de equipo",
         "descripcion": "Disponibilidad y utilización de equipos desde la tabla de estados, con sus causas.",
         "herramientas": ["consultar_metrica", "diagnostico_causa_raiz", "listar_metricas"],
-        "prompt": "Tu especialidad son los ESTADOS DE EQUIPO. Responde disponibilidad, utilización, uso efectivo y horas (efectivas/demora) con consultar_metrica, desglosando por equipo/unidad cuando ayude. Para 'carguío' usa filtros={'grupo_equipo':'carguio'}, 'transporte'->'transporte', 'chancado'->'chancado'. Si preguntan por causas de baja utilización, usa diagnostico_causa_raiz.",
+        "prompt": ("Tu especialidad son los ESTADOS DE EQUIPO. Responde disponibilidad, utilización, uso efectivo y "
+                   "horas (efectivas/demora) con consultar_metrica, desglosando por equipo/unidad cuando ayude. "
+                   "Para 'carguío' usa filtros={'grupo_equipo':'carguio'}, 'transporte'->'transporte', 'chancado'->'chancado'. "
+                   "Para CAUSA RAÍZ de una baja utilización: NO agrupes utilizacion por razon (da ~100%); usa "
+                   "consultar_metrica('horas_demora', agrupar_por=['razon'], filtros=...) para ver las horas perdidas por "
+                   "cada motivo, y/o diagnostico_causa_raiz. Reporta los 3-5 motivos con más horas."),
     },
     "comparacion_turnos": {
-        "nombre": "Comparación de turnos",
-        "descripcion": "Compara KPIs entre turnos: utilización, rendimiento, disponibilidad, pérdidas operacionales.",
+        "nombre": "Comparaciones",
+        "descripcion": "Compara KPIs entre turnos (A/B) o entre grupos/cuadrillas (G1 vs G2): utilización, rendimiento, disponibilidad, pérdidas operacionales.",
         "herramientas": ["comparar_turnos", "consultar_metrica", "listar_metricas"],
-        "prompt": "Tu especialidad es COMPARAR TURNOS. Usa comparar_turnos para construir la tabla turno × métrica (utilizacion, disponibilidad, uso_efectivo, envio_mina, movimiento_total, perdidas_operacionales). Señala el mejor y el peor turno por cada KPI y la tendencia. Para un corte fino usa consultar_metrica con agrupar_por=['turno'].",
+        "prompt": ("Tu especialidad son las COMPARACIONES. Distingue qué se compara:\n"
+                   "- Comparar entre TURNOS (A/B, fechas): usa comparar_turnos para la tabla turno × métrica; señala mejor/peor turno y tendencia.\n"
+                   "- Comparar entre GRUPOS/cuadrillas o 'G1 vs G2': usa consultar_metrica con agrupar_por=['grupo'] (NO comparar_turnos, NO agrupar por turno).\n"
+                   "- Comparar por equipo, pala o material: consultar_metrica con agrupar_por=['equipo'|'pala'|'material'].\n"
+                   "Para un PERÍODO (semana, varios días, hoy), haz UNA sola llamada con esa ventana "
+                   "(ej ventana='ultima semana') y el agrupar_por correspondiente; NO consultes día por día. "
+                   "Respeta exactamente la dimensión que pidió el usuario."),
     },
     "cuellos_botella": {
         "nombre": "Cuellos de botella",
